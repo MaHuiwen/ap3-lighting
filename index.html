@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>AP3 · 光照与纹理场景（Phong / 纹理 / 环境贴图 / 阴影贴图 / 拾取）</title>
+<style>
+    * { box-sizing: border-box; }
+    body {
+        margin: 0; padding: 12px 16px;
+        background: #0b0d12; color: #e8eaf0;
+        font-family: "Microsoft YaHei", "Segoe UI", sans-serif;
+    }
+    h1 { font-size: 18px; margin: 0 0 10px; font-weight: 600; letter-spacing: .5px; }
+    h1 small { font-size: 12px; color: #8b93a7; font-weight: 400; margin-left: 8px; }
+    .wrap { display: flex; gap: 14px; align-items: flex-start; }
+
+    .panel {
+        width: 306px; flex: 0 0 306px; padding: 10px 12px 14px;
+        background: #151823; border: 1px solid #2a2f40; border-radius: 8px;
+        max-height: 690px; overflow-y: auto;
+    }
+    .panel h2 {
+        font-size: 12px; color: #7f8aa3; margin: 12px 0 6px; font-weight: 600;
+        border-bottom: 1px solid #262b3a; padding-bottom: 4px; letter-spacing: .5px;
+    }
+    .panel h2:first-of-type { margin-top: 2px; }
+    .row { display: flex; align-items: center; justify-content: space-between; margin: 7px 0; font-size: 13px; }
+    .row label { color: #c9cfdd; }
+    .row .v { color: #8fc1ff; font-size: 12px; min-width: 46px; text-align: right; }
+    input[type=range] { flex: 1; margin: 0 8px; height: 4px; accent-color: #4b9bff; }
+    input[type=checkbox] { accent-color: #4b9bff; }
+    input[type=color] { width: 46px; height: 24px; border: 1px solid #3a4055; background: #10131c; padding: 1px; border-radius: 4px; }
+    select { background: #10131c; color: #dfe4f0; border: 1px solid #3a4055; border-radius: 4px; padding: 3px 6px; font-size: 12px; }
+    button {
+        background: #222739; color: #dfe4f0; border: 1px solid #3c4560; border-radius: 5px;
+        padding: 4px 9px; font-size: 12px; cursor: pointer; margin: 2px 3px 2px 0;
+    }
+    button:hover { background: #2c3350; }
+    button:disabled { opacity: .45; cursor: default; }
+    .preset { border-color: #3c4560; }
+    .hint { font-size: 12px; color: #8790a5; line-height: 1.85; margin-top: 10px; }
+    .hint b { color: #b9c3d8; }
+    .sel-name { color: #8fc1ff; }
+    canvas { display: block; width: 980px; height: 660px; border: 1px solid #2a2f40; border-radius: 6px; background: #0a0c11; cursor: grab; }
+    canvas:active { cursor: grabbing; }
+    .badge { font-size: 11px; color: #6f7a92; margin-left: 8px; }
+</style>
+</head>
+<body>
+<h1>AP3 · 光照与纹理场景 <small>Phong 三分量 · 位图纹理 · 立方体环境贴图 · 阴影贴图 · 颜色拾取</small></h1>
+
+<div class="wrap">
+    <div class="panel">
+        <h2>Phong 三分量（独立开关）</h2>
+        <div class="row">
+            <label><input type="checkbox" id="cbAmbient" checked> 环境光 Ambient</label>
+            <span class="v">Ka</span>
+        </div>
+        <div class="row">
+            <label><input type="checkbox" id="cbDiffuse" checked> 漫反射 Diffuse</label>
+            <span class="v">Kd</span>
+        </div>
+        <div class="row">
+            <label><input type="checkbox" id="cbSpecular" checked> 镜面 Specular</label>
+            <span class="v">Ks</span>
+        </div>
+        <div class="row">
+            <label>环境光强度</label>
+            <input type="range" id="rAmbient" min="0" max="1" step="0.01" value="0.35">
+            <span class="v" id="vAmbient">0.35</span>
+        </div>
+        <div class="row">
+            <label>镜面强度</label>
+            <input type="range" id="rSpecular" min="0" max="1.5" step="0.01" value="0.55">
+            <span class="v" id="vSpecular">0.55</span>
+        </div>
+        <div class="row">
+            <label>高光指数 n</label>
+            <input type="range" id="rShininess" min="1" max="256" step="1" value="48">
+            <span class="v" id="vShininess">48</span>
+        </div>
+        <div class="row">
+            <label>着色模型</label>
+            <select id="selSpecModel">
+                <option value="0">Phong</option>
+                <option value="1">Blinn-Phong（选做）</option>
+            </select>
+        </div>
+
+        <h2>光源</h2>
+        <div class="row">
+            <label>方向光强度</label>
+            <input type="range" id="rDir" min="0" max="2" step="0.02" value="1">
+            <span class="v" id="vDir">1.00</span>
+        </div>
+        <div class="row">
+            <label>点光源强度</label>
+            <input type="range" id="rPoint" min="0" max="4" step="0.05" value="1.6">
+            <span class="v" id="vPoint">1.60</span>
+        </div>
+
+        <h2>阴影贴图（可调阴影相机）</h2>
+        <div class="row">
+            <label><input type="checkbox" id="cbShadow" checked> 开启阴影</label>
+            <span class="v" id="vShadowSize">2048²</span>
+        </div>
+        <div class="row">
+            <label>正交范围</label>
+            <input type="range" id="rExtent" min="5" max="14" step="0.1" value="9">
+            <span class="v" id="vExtent">9.0</span>
+        </div>
+        <div class="row">
+            <label>深度偏移 bias</label>
+            <input type="range" id="rBias" min="0" max="0.02" step="0.0005" value="0.0035">
+            <span class="v" id="vBias">0.0035</span>
+        </div>
+        <div class="row">
+            <label>PCF 半径</label>
+            <input type="range" id="rPCF" min="0" max="2" step="1" value="1">
+            <span class="v" id="vPCF">1</span>
+        </div>
+
+        <h2>选中物体材质（点击画面拾取）</h2>
+        <div class="row">
+            <label>当前选中</label>
+            <span class="v sel-name" id="selName">未选中</span>
+        </div>
+        <div class="row">
+            <label>漫反射颜色 Kd</label>
+            <input type="color" id="selColor" value="#ffffff" disabled>
+        </div>
+        <div class="row">
+            <label>反射率（环境贴图）</label>
+            <input type="range" id="rReflect" min="0" max="1" step="0.01" value="0" disabled>
+            <span class="v" id="vReflect">0.00</span>
+        </div>
+        <div class="row">
+            <button id="btnClear" disabled>取消选择 (Esc)</button>
+        </div>
+
+        <h2>对比预设</h2>
+        <div class="row" style="justify-content:flex-start;flex-wrap:wrap">
+            <button class="preset" data-preset="all">全部</button>
+            <button class="preset" data-preset="ambient">仅环境</button>
+            <button class="preset" data-preset="diffuse">仅漫反射</button>
+            <button class="preset" data-preset="specular">仅镜面</button>
+        </div>
+
+        <div class="hint">
+            鼠标：<b>左键拖拽</b>转视角，<b>滚轮</b>缩放，<b>单击</b>拾取物体（选中后边缘发蓝光）。<br>
+            键盘：<b>Esc</b> 取消选择。<br>
+            场景：石砖地面 + 红砖墙 + 木箱（位图纹理）、铬球（立方体环境贴图）、金色圆环、灯泡（点光源）。<br>
+            光源：方向光（太阳，投射阴影）+ 点光源（灯泡，平方衰减）。
+        </div>
+    </div>
+
+    <canvas id="glcanvas" width="980" height="660"></canvas>
+</div>
+
+<!-- 教材 Common 工具库（与 AP1/AP2 相同） -->
+<script src="Common/webgl-utils.js"></script>
+<script src="Common/initShaders.js"></script>
+<script src="Common/MV.js"></script>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
